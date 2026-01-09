@@ -41,10 +41,23 @@ Requiere (en Supabase → Edge Functions → Secrets):
 - `STRIPE_SECRET_KEY`
 - `STRIPE_WEBHOOK_SECRET`
 - `STRIPE_PRICE_PRO_MONTHLY` (Price ID del plan Pro €5/mes)
-- `SITE_URL` (ej: `http://localhost:5173` o tu dominio)
+- `SITE_URL` (ej: `https://linkard-one.vercel.app` o `http://localhost:5173`)
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
+
+### Dominio (SITE_URL)
+
+`SITE_URL` es un **secret de Supabase** (Edge Functions → Secrets). Debe coincidir con el dominio desde el que usas la app para que los redirects de Stripe funcionen.
+
+- Producción: `https://linkard-one.vercel.app`
+- Local: `http://localhost:5173`
+
+Checklist al cambiar de dominio:
+
+- Supabase → Edge Functions → Secrets: actualizar `SITE_URL`.
+- Supabase → Authentication → URL Configuration: actualizar **Site URL** y añadir el dominio a **Redirect URLs** (si usas links de auth).
+- Stripe: confirmar que los redirects de Checkout/Portal vuelven al nuevo dominio (se construyen desde `SITE_URL`).
 
 Notas:
 
