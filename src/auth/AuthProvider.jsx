@@ -81,7 +81,16 @@ export function AuthProvider({ children }) {
       refreshProfile,
       signUp: async (email, password) => (await getSupabase()).auth.signUp({ email, password }),
       signIn: async (email, password) => (await getSupabase()).auth.signInWithPassword({ email, password }),
-      signOut: async () => (await getSupabase()).auth.signOut(),
+      signOut: async () => {
+        const supabase = await getSupabase()
+        const res = await supabase.auth.signOut()
+
+        // Ensure UI updates even if auth state change events are delayed/missed.
+        setSession(null)
+        setProfile(null)
+
+        return res
+      },
     }
   }, [session, loading, profile, profileLoading])
 
