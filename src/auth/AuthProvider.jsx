@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { supabase } from '../supabaseClient'
+import { getSupabase } from '../supabaseClient'
 
 const AuthContext = createContext(null)
 
@@ -18,6 +18,7 @@ export function AuthProvider({ children }) {
 
     setProfileLoading(true)
     try {
+      const supabase = await getSupabase()
       const { data, error } = await supabase
         .from('profiles')
         .select('id, email, plan, subscription_status, current_period_end')
@@ -36,26 +37,37 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let isMounted = true
+    let subscription
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!isMounted) return
-      const nextSession = data.session ?? null
-      setSession(nextSession)
-      refreshProfile(nextSession)
-      setLoading(false)
-    })
+    ;(async () => {
+      try {
+        const supabase = await getSupabase()
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-      refreshProfile(nextSession)
-      setLoading(false)
-    })
+        const { data } = await supabase.auth.getSession()
+        if (!isMounted) return
+        const nextSession = data.session ?? null
+        setSession(nextSession)
+        refreshProfile(nextSession)
+        setLoading(false)
+
+        const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+          setSession(nextSession)
+          refreshProfile(nextSession)
+          setLoading(false)
+        })
+        subscription = sub.subscription
+      } catch {
+        // If Supabase is misconfigured or unavailable, don't hard-crash the app.
+        if (!isMounted) return
+        setSession(null)
+        setProfile(null)
+        setLoading(false)
+      }
+    })()
 
     return () => {
       isMounted = false
-      subscription.unsubscribe()
+      subscription?.unsubscribe()
     }
   }, [])
 
@@ -67,9 +79,9 @@ export function AuthProvider({ children }) {
       profile,
       profileLoading,
       refreshProfile,
-      signUp: (email, password) => supabase.auth.signUp({ email, password }),
-      signIn: (email, password) => supabase.auth.signInWithPassword({ email, password }),
-      signOut: () => supabase.auth.signOut(),
+      signUp: async (email, password) => (await getSupabase()).auth.signUp({ email, password }),
+      signIn: async (email, password) => (await getSupabase()).auth.signInWithPassword({ email, password }),
+      signOut: async () => (await getSupabase()).auth.signOut(),
     }
   }, [session, loading, profile, profileLoading])
 

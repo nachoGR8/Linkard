@@ -1,4 +1,4 @@
-import { supabase } from '../supabaseClient'
+import { getSupabase } from '../supabaseClient'
 
 function getFunctionsBaseUrl() {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -7,6 +7,7 @@ function getFunctionsBaseUrl() {
 }
 
 export async function getMyCard() {
+  const supabase = await getSupabase()
   const { data, error } = await supabase
     .from('cards')
     .select('*')
@@ -19,12 +20,14 @@ export async function getMyCard() {
 }
 
 export async function getMyCardById(cardId) {
+  const supabase = await getSupabase()
   const { data, error } = await supabase.from('cards').select('*').eq('id', cardId).maybeSingle()
   if (error) throw error
   return data
 }
 
 export async function upsertMyCard(payload) {
+  const supabase = await getSupabase()
   const { data, error } = await supabase
     .from('cards')
     .upsert(payload, { onConflict: 'id' })
@@ -36,12 +39,14 @@ export async function upsertMyCard(payload) {
 }
 
 export async function publicGetCardBySlug(slug) {
+  const supabase = await getSupabase()
   const { data, error } = await supabase.rpc('public_get_card_by_slug', { p_slug: slug })
   if (error) throw error
   return data?.[0] ?? null
 }
 
 export async function logVisit(slug) {
+  const supabase = await getSupabase()
   const userAgent = navigator.userAgent
   const { error } = await supabase.rpc('log_visit', { p_slug: slug, p_user_agent: userAgent })
   if (error) {
@@ -51,6 +56,7 @@ export async function logVisit(slug) {
 }
 
 export async function uploadCardPhoto({ userId, cardId, file }) {
+  const supabase = await getSupabase()
   const ext = file.name?.split('.').pop() || 'jpg'
   const safeExt = ext.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'jpg'
   const fileName = `${Date.now()}-${Math.random().toString(16).slice(2)}.${safeExt}`
@@ -69,6 +75,8 @@ export async function uploadCardPhoto({ userId, cardId, file }) {
 
 export async function getVisitsSummary({ cardId }) {
   if (!cardId) return { count7d: 0, count30d: 0, recent: [] }
+
+  const supabase = await getSupabase()
 
   const since7 = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
@@ -98,7 +106,7 @@ async function callEdgeFunction(functionName, body) {
 
   const {
     data: { session },
-  } = await supabase.auth.getSession()
+  } = await (await getSupabase()).auth.getSession()
 
   const token = session?.access_token
   if (!token) throw new Error('No hay sesión activa')

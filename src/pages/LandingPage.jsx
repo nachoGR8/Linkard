@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import Button from '../components/Button'
 import CardPreview from '../components/CardPreview'
+import { prefetchSupabase } from '../supabaseClient'
 
 const demoCard = {
   name: 'María López',
@@ -26,7 +27,7 @@ export default function LandingPage() {
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Button as={Link} to="/create" variant="primary">
+          <Button as={Link} to="/create" variant="primary" prefetch={prefetchSupabase}>
             Crear mi tarjeta gratis
           </Button>
           <Link to="/dashboard" className="inline-flex min-h-12 items-center text-sm text-slate-600 underline">

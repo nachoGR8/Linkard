@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import Button from './Button'
+import { prefetchSupabase } from '../supabaseClient'
 
 export default function Layout({ children }) {
   const location = useLocation()
@@ -24,7 +25,7 @@ export default function Layout({ children }) {
 
             {user ? (
               <>
-                <Button as={Link} to="/dashboard" variant="secondary" className="px-4">
+                <Button as={Link} to="/dashboard" variant="secondary" className="px-4" prefetch={prefetchSupabase}>
                   Panel
                 </Button>
                 <Button
@@ -39,7 +40,7 @@ export default function Layout({ children }) {
                 </Button>
               </>
             ) : (
-              <Button as={Link} to="/auth" variant="secondary" className="px-4">
+              <Button as={Link} to="/auth" variant="secondary" className="px-4" prefetch={prefetchSupabase}>
                 Entrar
               </Button>
             )}
