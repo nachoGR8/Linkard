@@ -5,6 +5,30 @@ import CardPreview from '../components/CardPreview'
 import { useAuth } from '../auth/AuthProvider'
 import { createBillingPortalSession, createProCheckoutSession, getMyCard, getVisitsSummary } from '../lib/cardsApi'
 
+const CARD_CACHE_KEY = 'linkard_cache_card_v1'
+const VISITS_CACHE_KEY = 'linkard_cache_visits_v1'
+const CACHE_TTL_MS = 3 * 60 * 1000
+
+function safeParseJson(value, fallback) {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return fallback
+  }
+}
+
+function readCache(key) {
+  const raw = localStorage.getItem(key)
+  const parsed = safeParseJson(raw, null)
+  if (!parsed || typeof parsed !== 'object') return null
+  if (!parsed.at || Date.now() - parsed.at > CACHE_TTL_MS) return null
+  return parsed.value ?? null
+}
+
+function writeCache(key, value) {
+  localStorage.setItem(key, JSON.stringify({ at: Date.now(), value }))
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -13,6 +37,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const { signOut, profile, profileLoading, refreshProfile } = useAuth()
+
+  const [hydratedFromCache, setHydratedFromCache] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   const [visitsLoading, setVisitsLoading] = useState(false)
   const [visitsError, setVisitsError] = useState('')
@@ -23,6 +50,21 @@ export default function DashboardPage() {
   const justSaved = searchParams.get('saved') === '1'
   const upgraded = searchParams.get('upgraded') === '1'
   const canceled = searchParams.get('canceled') === '1'
+
+  useEffect(() => {
+    // Instant dashboard: hydrate from cache if recent.
+    const cachedCard = readCache(CARD_CACHE_KEY)
+    if (cachedCard?.id) {
+      setCard(cachedCard)
+      setLoading(false)
+      setHydratedFromCache(true)
+    }
+
+    const cachedVisits = readCache(VISITS_CACHE_KEY)
+    if (cachedVisits && typeof cachedVisits === 'object') {
+      setVisits(cachedVisits)
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -55,25 +97,36 @@ export default function DashboardPage() {
   useEffect(() => {
     let isMounted = true
     async function load() {
-      setLoading(true)
+      if (!hydratedFromCache) {
+        setLoading(true)
+      } else {
+        setRefreshing(true)
+      }
       setError('')
       try {
         const mine = await getMyCard()
         if (!isMounted) return
         setCard(mine)
+        if (mine) writeCache(CARD_CACHE_KEY, mine)
       } catch (err) {
         if (!isMounted) return
-        setError(err?.message || 'No se pudo cargar tu tarjeta')
-        setCard(null)
+        // If we already showed cached data, keep it and only surface the error subtly.
+        if (!hydratedFromCache) {
+          setError(err?.message || 'No se pudo cargar tu tarjeta')
+          setCard(null)
+        }
       } finally {
-        if (isMounted) setLoading(false)
+        if (isMounted) {
+          setLoading(false)
+          setRefreshing(false)
+        }
       }
     }
     load()
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [hydratedFromCache])
 
   const publicUrl = useMemo(() => {
     if (!card?.slug) return ''
@@ -94,6 +147,7 @@ export default function DashboardPage() {
         const summary = await getVisitsSummary({ cardId: card.id })
         if (!isMounted) return
         setVisits(summary)
+        writeCache(VISITS_CACHE_KEY, summary)
       } catch (err) {
         if (!isMounted) return
         setVisitsError(err?.message || 'No se pudo cargar la analítica')
@@ -118,9 +172,6 @@ export default function DashboardPage() {
         <h2 className="text-xl font-semibold tracking-tight">Panel de usuario</h2>
         <p className="mt-2 text-sm text-slate-600">{error}</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button as={Link} to="/create">
-            Ir al formulario
-          </Button>
           <Button
             variant="secondary"
             onClick={async () => {
@@ -129,6 +180,9 @@ export default function DashboardPage() {
             }}
           >
             Cerrar sesión
+          </Button>
+          <Button as={Link} to="/create">
+            Ir al formulario
           </Button>
         </div>
       </div>
@@ -154,6 +208,8 @@ export default function DashboardPage() {
       <section>
         <h2 className="text-xl font-semibold tracking-tight">Panel de usuario</h2>
         <p className="mt-1 text-sm text-slate-600">Gestiona tu tarjeta y comparte tu URL pública.</p>
+
+        {refreshing && !error ? <div className="mt-2 text-xs text-slate-500">Actualizando…</div> : null}
 
         {billingMessage ? (
           <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
@@ -250,7 +306,9 @@ export default function DashboardPage() {
             <div className="text-sm font-medium text-slate-700">URL pública</div>
             <button
               type="button"
-              className="mt-2 w-full min-h-12 break-all rounded-xl bg-slate-50 px-4 py-3 text-left text-sm text-slate-900"
+                className={`mt-2 w-full min-h-12 break-all rounded-xl px-4 py-3 text-left text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${
+                  copied ? 'bg-slate-100' : 'bg-slate-50'
+                }`}
               onClick={async () => {
                 setCopied(false)
                 if (!publicUrl) return
@@ -266,7 +324,9 @@ export default function DashboardPage() {
             >
               {publicUrl}
             </button>
-            <div className="mt-1 text-xs text-slate-500">Toca la URL para copiarla{copied ? ' (copiada)' : ''}.</div>
+              <div className="mt-1 text-xs text-slate-600">
+                Toca para copiar la URL{copied ? ' · Copiado' : ''}.
+              </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button as={Link} to={`/card/${card.slug}`} variant="secondary">
                 Ver vista pública
@@ -283,6 +343,12 @@ export default function DashboardPage() {
               className="w-full"
               onClick={async () => {
                 await signOut()
+                try {
+                  localStorage.removeItem(CARD_CACHE_KEY)
+                  localStorage.removeItem(VISITS_CACHE_KEY)
+                } catch {
+                  // ignore
+                }
                 navigate('/')
               }}
             >

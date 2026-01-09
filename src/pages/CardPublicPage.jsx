@@ -9,12 +9,9 @@ import { logVisit, publicGetCardBySlug } from '../lib/cardsApi'
 function BigAction({ href, label }) {
   if (!href) return null
   return (
-    <a
-      className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-indigo-600 px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors duration-200 hover:bg-indigo-500"
-      href={href}
-    >
+    <Button as="a" href={href} className="w-full">
       {label}
-    </a>
+    </Button>
   )
 }
 
@@ -107,7 +104,12 @@ export default function CardPublicPage() {
           </p>
 
           {websiteUrl ? (
-            <a className="mt-2 text-sm text-slate-900 underline" href={websiteUrl} target="_blank" rel="noreferrer">
+            <a
+              className="mt-2 text-sm text-slate-900 underline focus:outline-none focus:ring-2 focus:ring-indigo-200 rounded"
+              href={websiteUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
               {websiteUrl.replace(/^https?:\/\//, '')}
             </a>
           ) : null}
@@ -174,7 +176,10 @@ export default function CardPublicPage() {
       </div>
 
       <div className="mt-4 text-center">
-        <Link to="/" className="inline-flex min-h-12 items-center text-sm text-slate-600 underline">
+        <Link
+          to="/"
+          className="inline-flex min-h-12 items-center text-sm text-slate-700 underline focus:outline-none focus:ring-2 focus:ring-indigo-200 rounded"
+        >
           Crear mi tarjeta gratis
         </Link>
       </div>

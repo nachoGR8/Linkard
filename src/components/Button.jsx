@@ -5,6 +5,7 @@ export default function Button({
   prefetch,
   onMouseEnter,
   onFocus,
+  onTouchStart,
   ...props
 }) {
   const base =
@@ -27,6 +28,10 @@ export default function Button({
       onFocus={(e) => {
         if (typeof prefetch === 'function') prefetch()
         if (onFocus) onFocus(e)
+      }}
+      onTouchStart={(e) => {
+        if (typeof prefetch === 'function') prefetch()
+        if (onTouchStart) onTouchStart(e)
       }}
       {...props}
     />

@@ -20,6 +20,65 @@ const emptyForm = {
   website: '',
 }
 
+async function optimizeImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) return file
+
+  const maxSize = 768
+  const img = document.createElement('img')
+  const url = URL.createObjectURL(file)
+
+  try {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve
+      img.onerror = reject
+      img.src = url
+    })
+
+    const { width, height } = img
+    if (!width || !height) return file
+
+    const scale = Math.min(1, maxSize / Math.max(width, height))
+    const targetW = Math.max(1, Math.round(width * scale))
+    const targetH = Math.max(1, Math.round(height * scale))
+
+    // If already small enough, keep as-is.
+    if (scale === 1) return file
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(img, 0, 0, targetW, targetH)
+
+    const supportsWebp = (() => {
+      try {
+        return canvas.toDataURL('image/webp').startsWith('data:image/webp')
+      } catch {
+        return false
+      }
+    })()
+
+    const outType = supportsWebp ? 'image/webp' : 'image/jpeg'
+    const outExt = supportsWebp ? 'webp' : 'jpg'
+
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(
+        (b) => resolve(b),
+        outType,
+        outType === 'image/jpeg' ? 0.82 : 0.8
+      )
+    })
+
+    if (!blob) return file
+    return new File([blob], `photo.${outExt}`, { type: outType })
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 export default function CreateCardPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -33,6 +92,7 @@ export default function CreateCardPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
@@ -102,14 +162,27 @@ export default function CreateCardPage() {
       })
 
       if (photoFile) {
-        nextPhotoUrl = await uploadCardPhoto({ userId: user.id, cardId: saved.id, file: photoFile })
-        await upsertMyCard({ id: saved.id, user_id: user.id, photo_url: nextPhotoUrl })
+        setUploadingPhoto(true)
+        try {
+          const optimized = await optimizeImageFile(photoFile)
+          nextPhotoUrl = await uploadCardPhoto({ userId: user.id, cardId: saved.id, file: optimized })
+          await upsertMyCard({ id: saved.id, user_id: user.id, photo_url: nextPhotoUrl })
+        } finally {
+          setUploadingPhoto(false)
+        }
+      }
+
+      try {
+        localStorage.setItem('linkard_cache_card_v1', JSON.stringify({ at: Date.now(), value: { ...saved, photo_url: nextPhotoUrl || saved.photo_url } }))
+      } catch {
+        // ignore
       }
 
       navigate('/dashboard?saved=1')
     } catch (err) {
       setErrorMessage(err?.message || 'No se pudo guardar la tarjeta')
     } finally {
+      setUploadingPhoto(false)
       setSaving(false)
     }
   }
@@ -140,8 +213,18 @@ export default function CreateCardPage() {
         </div>
       ) : null}
 
+      {saving ? (
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-800">
+          <div className="font-semibold">Guardando…</div>
+          <div className="mt-1 text-slate-600">
+            {uploadingPhoto ? 'Subiendo imagen…' : 'Procesando tu tarjeta…'}
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-8 lg:grid-cols-2">
         <section className="space-y-5">
+          <fieldset disabled={saving || loading} className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="mb-3 text-sm font-semibold text-slate-900">Datos básicos</div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -152,6 +235,7 @@ export default function CreateCardPage() {
               autoComplete="name"
               required
               error={submitted && !form.full_name.trim() ? 'Escribe tu nombre para continuar.' : ''}
+              id="full_name"
               value={form.full_name}
               onChange={(e) => setForm((c) => ({ ...c, full_name: e.target.value }))}
             />
@@ -159,6 +243,7 @@ export default function CreateCardPage() {
               label="Cargo (opcional)"
               placeholder="Ej: Diseñador/a, Abogado/a…"
               autoComplete="organization-title"
+              id="job_title"
               value={form.job_title}
               onChange={(e) => setForm((c) => ({ ...c, job_title: e.target.value }))}
             />
@@ -169,6 +254,7 @@ export default function CreateCardPage() {
             label="Empresa (opcional)"
             placeholder="Tu empresa"
             autoComplete="organization"
+            id="company"
             value={form.company}
             onChange={(e) => setForm((c) => ({ ...c, company: e.target.value }))}
           />
@@ -183,6 +269,7 @@ export default function CreateCardPage() {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
+              id="phone"
               value={form.phone}
               onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))}
             />
@@ -192,6 +279,7 @@ export default function CreateCardPage() {
               type="email"
               inputMode="email"
               autoComplete="email"
+              id="email"
               value={form.email}
               onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))}
             />
@@ -224,7 +312,7 @@ export default function CreateCardPage() {
           </div>
 
           <details className="rounded-2xl border border-slate-200 bg-white p-4">
-            <summary className="cursor-pointer select-none text-sm font-semibold text-slate-900">
+            <summary className="cursor-pointer select-none text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200 rounded-xl">
               Redes y web (opcional)
             </summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -233,6 +321,8 @@ export default function CreateCardPage() {
                 placeholder="Ej: linkedin.com/in/tuusuario"
                 inputMode="url"
                 autoComplete="url"
+                hint="Añadiremos https:// si falta."
+                id="linkedin"
                 value={form.linkedin}
                 onChange={(e) => setForm((c) => ({ ...c, linkedin: e.target.value }))}
               />
@@ -241,6 +331,8 @@ export default function CreateCardPage() {
                 placeholder="Ej: instagram.com/tuusuario"
                 inputMode="url"
                 autoComplete="url"
+                hint="Añadiremos https:// si falta."
+                id="instagram"
                 value={form.instagram}
                 onChange={(e) => setForm((c) => ({ ...c, instagram: e.target.value }))}
               />
@@ -252,6 +344,8 @@ export default function CreateCardPage() {
               placeholder="Ej: tusitio.com"
               inputMode="url"
               autoComplete="url"
+              hint="Añadiremos https:// si falta."
+              id="website"
               value={form.website}
               onChange={(e) => setForm((c) => ({ ...c, website: e.target.value }))}
             />
@@ -263,6 +357,7 @@ export default function CreateCardPage() {
             </Button>
             {!canSave ? <div className="mt-2 text-xs text-slate-500">Solo el nombre es obligatorio.</div> : null}
           </div>
+          </fieldset>
         </section>
 
         <section>

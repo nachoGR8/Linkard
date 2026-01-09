@@ -30,10 +30,12 @@ export default function LandingPage() {
           <Button as={Link} to="/create" variant="primary" prefetch={prefetchSupabase}>
             Crear mi tarjeta gratis
           </Button>
-          <Link to="/dashboard" className="inline-flex min-h-12 items-center text-sm text-slate-600 underline">
-            Ya guardé una tarjeta
-          </Link>
+          <Button as={Link} to="/dashboard" variant="secondary" prefetch={prefetchSupabase}>
+            Ir al panel
+          </Button>
         </div>
+
+        <div className="mt-2 text-sm text-slate-700">Ir al panel (requiere sesión)</div>
 
         <div className="mt-10 grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow duration-200 sm:hover:shadow-md">
